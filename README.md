@@ -4,6 +4,8 @@
 title: "Huber"
 description: "Satellite controlling a Huber Minichiller / Unichiller OLÉ temperature control unit"
 category: "Temperature Control"
+language: "Python"
+parent_class: "Satellite"
 ---
 
 ## Description
