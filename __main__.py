@@ -9,7 +9,7 @@ from constellation.core import __version__
 from constellation.core.logging import setup_cli_logging
 from constellation.core.satellite import SatelliteArgumentParser
 
-from .Huber import Huber
+from .Huber import Chiller
 
 
 def main(args=None):
@@ -23,7 +23,7 @@ def main(args=None):
     setup_cli_logging(args.pop("level"))
 
     # Start satellite with remaining args
-    s = Huber(**args)
+    s = Chiller(**args)
     s.run_satellite()
 
 
