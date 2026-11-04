@@ -12,7 +12,7 @@ from constellation.core.configuration import Configuration
 from constellation.core.monitoring import schedule_metric
 from constellation.core.protocol.cscp1 import SatelliteState, states_except
 from constellation.core.satellite import Satellite
-
+import time
 from .HuberInterface import HuberInterface
 from .HuberOLE import HuberOLE
 
@@ -21,7 +21,7 @@ _SUPPORTED_DEVICES = {
 }
 
 
-class Huber(Satellite):
+class Chiller(Satellite):
     device: HuberInterface
 
     # Defaults, so that fail_gracefully() and reentry() are safe even if initializing failed early
@@ -155,7 +155,38 @@ class Huber(Satellite):
         return f"Status: {status}", status, {}
 
     # Metrics (all read from the same cached status, i.e. normally one serial transaction per interval)
+    # Seconds without any valid answer before going to ERROR
+    max_down_seconds: float = 1.0
+    _first_fail: float | None = None
 
+    @schedule_metric("", 3)
+    def DEVICE_ALIVE(self) -> bool:
+        if not hasattr(self, "device") or self.fsm.state.name not in ("ORBIT", "RUN"):
+            self._first_fail = None
+            return True
+
+        try:
+            self.device.read_status(max_age=0)
+            self._first_fail = None
+            return True
+        except Exception as e:
+            now = time.monotonic()
+            if self._first_fail is None:
+                self._first_fail = now
+            down = now - self._first_fail
+            self.log.warning(f"Huber not responding for {down:.0f} s: {e}")
+            if down >= self.max_down_seconds:
+                self._on_connection_lost()
+            return False
+
+    def _on_connection_lost(self) -> None:
+        msg = "Lost connection to Huber chiller"
+        try:
+            self.fsm.failure(msg)
+            self._wrap_failure(msg)
+        except Exception as e:
+            self.log.error(f"Could not enter ERROR state: {e}")
+        self.log.critical(msg)
     @schedule_metric("degC", 5)
     def INTERNAL_TEMP(self) -> Any:
         return self.device.get_internal_temperature()
